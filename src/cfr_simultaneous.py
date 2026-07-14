@@ -30,7 +30,6 @@ thường xuyên đến đó. Info set hiếm đến thì đóng góp ít vào c
 Regret thì ngược lại: phải bỏ qua tần suất, để mọi info set đều được học tử tế.
 
 """
-
 from __future__ import annotations
 import numpy as np
 
@@ -47,7 +46,6 @@ class SimultaneousCFR(Trainer):
     """Vanilla CFR where sigma^t is frozen for the whole of iteration t."""
 
     def iterate(self) -> None:
-
         # ---- 1. snapshot sigma^t (frozen for this entire iteration) ----
         snapshot = {k: n.strategy() for k, n in self.nodes.items()}
 
@@ -102,8 +100,24 @@ class SimultaneousCFR(Trainer):
                     cards, history + action, player,
                     reach_p0, reach_p1 * sigma[i], reach_chance,
                     snapshot, regret_delta, strategy_delta)
-            # Nhân với sigma[i] để tính giá trị kỳ vọng của node hiện tại, sigma(i) chính là pi_{-i}(h)
-            node_value += sigma[i] * action_values[i]   
+            node_value += sigma[i] * action_values[i]
 
         if turn == player:
-            # pi_{-i}: the opponent player or everyone exc
+            # pi_{-i}: everyone except the traversing player, chance included
+            reach_others = (reach_p1 if player == 0 else reach_p0) * reach_chance
+            reach_self = reach_p0 if player == 0 else reach_p1
+
+            if key not in regret_delta:
+                regret_delta[key] = np.zeros(N_ACTIONS)
+                strategy_delta[key] = np.zeros(N_ACTIONS)
+
+            # counterfactual regret: weighted by pi_{-i}, NOT pi_i
+            regret_delta[key] += reach_others * (action_values - node_value)
+            # average strategy: weighted by our own reach pi_i
+            strategy_delta[key] += reach_self * sigma
+
+        return node_value
+
+    def current_profile(self) -> dict[str, np.ndarray]:
+        return {k: n.strategy() for k, n in self.nodes.items()}
+
